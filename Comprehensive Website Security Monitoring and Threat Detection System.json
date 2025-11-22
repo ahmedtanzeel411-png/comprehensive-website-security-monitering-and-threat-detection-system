@@ -1,0 +1,772 @@
+{
+  "name": "Comprehensive Website Security Monitoring and Threat Detection System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "security-scan",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a998a1ad-8e0f-468a-a9ff-22f977a70954",
+      "name": "Manual Scan Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        1712,
+        1760
+      ],
+      "webhookId": "413d8029-dd09-4cf0-ba31-4c0c8b753aad"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "4b8005d0-7d45-42a2-ab8a-fcf6aa681e44",
+      "name": "Scheduled Scan Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1488,
+        1568
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "websites",
+              "value": "[\"https://scan-protect-suite.lovable.app\", \"https://example.com\"]",
+              "type": "array"
+            },
+            {
+              "id": "id-2",
+              "name": "virusTotalApiKey",
+              "value": "f96ae17d7728ab4037b2b6deefb4251c9585a855572dc16947e676d98d364789",
+              "type": "string"
+            },
+            {
+              "id": "id-3",
+              "name": "pageSpeedApiKey",
+              "value": "AIzaSyCmP5rotdYha5tXNhBETP6wjL94Vszq8qQ",
+              "type": "string"
+            },
+            {
+              "id": "id-4",
+              "name": "recipientEmail",
+              "value": "ahmedtanzeel411@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "id-5",
+              "name": "dashboardUrl",
+              "value": "https://scan-protect-suite.lovable.app/dashboard",
+              "type": "string"
+            },
+            {
+              "id": "id-6",
+              "name": "apiCallbackUrl",
+              "value": "https://scan-protect-suite.lovable.app/api/scan-results",
+              "type": "string"
+            },
+            {
+              "id": "id-7",
+              "name": "webhookUpdateUrl",
+              "value": "https://scan-protect-suite.lovable.app/webhook/update",
+              "type": "string"
+            },
+            {
+              "id": "id-8",
+              "name": "defaultConfig",
+              "value": "{}",
+              "type": "object"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "623eb44d-e005-46c3-93b7-00855c63bfda",
+      "name": "Workflow Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1712,
+        1568
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "072738c9-30be-45e3-9b6e-764d4766875b",
+      "name": "Merge Triggers",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1936,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input Validation and URL Extraction\n// This code validates input and extracts website URLs from webhook body or workflow configuration\n// Outputs one item per website with websiteUrl field\n// Handles empty input gracefully and always falls back to configured websites\n\nconst items = $input.all();\nconst outputItems = [];\n\n// Function to validate URL format\nfunction isValidUrl(url) {\n  try {\n    const urlObj = new URL(url);\n    return urlObj.protocol === 'http:' || urlObj.protocol === 'https:';\n  } catch (e) {\n    return false;\n  }\n}\n\n// Function to normalize URL (ensure it has protocol)\nfunction normalizeUrl(url) {\n  if (!url.startsWith('http://') && !url.startsWith('https://')) {\n    return 'https://' + url;\n  }\n  return url;\n}\n\n// Extract URLs from input items\nlet urls = [];\n\nfor (const item of items) {\n  const json = item.json;\n  \n  // From webhook body\n  if (json.body && json.body.url) {\n    urls.push(json.body.url);\n  }\n  if (json.body && json.body.urls && Array.isArray(json.body.urls)) {\n    urls = urls.concat(json.body.urls);\n  }\n  if (json.body && json.body.website) {\n    urls.push(json.body.website);\n  }\n  if (json.body && json.body.websites && Array.isArray(json.body.websites)) {\n    urls = urls.concat(json.body.websites);\n  }\n  \n  // From workflow configuration\n  if (json.url) {\n    urls.push(json.url);\n  }\n  if (json.urls && Array.isArray(json.urls)) {\n    urls = urls.concat(json.urls);\n  }\n  if (json.website) {\n    urls.push(json.website);\n  }\n  if (json.websites && Array.isArray(json.websites)) {\n    urls = urls.concat(json.websites);\n  }\n}\n\n// If no URLs found from input, try to get from Workflow Configuration node\nif (urls.length === 0) {\n  console.log('No URLs found in input, checking Workflow Configuration node...');\n  \n  try {\n    const configNode = $('Workflow Configuration').first();\n    if (configNode && configNode.json && configNode.json.websites) {\n      const configWebsites = configNode.json.websites;\n      if (Array.isArray(configWebsites)) {\n        urls = urls.concat(configWebsites);\n        console.log(`Found ${configWebsites.length} website(s) in Workflow Configuration`);\n      }\n    }\n  } catch (error) {\n    console.log('Could not access Workflow Configuration node:', error.message);\n  }\n}\n\n// Process each URL\nfor (let url of urls) {\n  if (typeof url === 'string' && url.trim()) {\n    url = normalizeUrl(url.trim());\n    \n    if (isValidUrl(url)) {\n      outputItems.push({\n        json: {\n          websiteUrl: url,\n          scanTimestamp: new Date().toISOString(),\n          source: urls.length > 0 && items.some(i => i.json.body) ? 'webhook' : 'configuration'\n        }\n      });\n    } else {\n      console.log(`Invalid URL skipped: ${url}`);\n    }\n  }\n}\n\n// If still no URLs found, provide a helpful error message\nif (outputItems.length === 0) {\n  throw new Error('No valid website URLs found. Please configure websites in the Workflow Configuration node or provide URLs via webhook.');\n}\n\nconsole.log(`Validated ${outputItems.length} website URL(s) for scanning`);\n\nreturn outputItems;"
+      },
+      "id": "8e3fcc46-6e11-4353-8840-a3cb166bdc0f",
+      "name": "Input Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.virustotal.com/vtapi/v2/url/report",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Workflow Configuration').first().json.virusTotalApiKey }}"
+            },
+            {
+              "name": "resource",
+              "value": "={{ $json.websiteUrl }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "946d9b60-6bad-4fe8-a3c1-7b6f7913df62",
+      "name": "VirusTotal Malware Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2384,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/pagespeedonline/v5/runPagespeed",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.websiteUrl }}"
+            },
+            {
+              "name": "strategy",
+              "value": "mobile"
+            },
+            {
+              "name": "key",
+              "value": "={{ $('Workflow Configuration').first().json.pageSpeedApiKey }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "0eb6473d-f1bc-4d42-a8be-a54d45c70c99",
+      "name": "PageSpeed Performance Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2384,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://ip-api.com/json/{{ $json.websiteUrl.replace(\"https://\", \"\").replace(\"http://\", \"\").split(\"/\")[0] }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "5ca57471-ed36-409e-bb1c-a9985bf5e750",
+      "name": "IP-API Location Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2384,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://securityheaders.com/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.websiteUrl }}"
+            },
+            {
+              "name": "followRedirects",
+              "value": "on"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "f27ef690-ef4e-4187-8294-7e07e41c271e",
+      "name": "Security Headers Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2384,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SSL Certificate Check for Website Security\nconst https = require('https');\nconst url = require('url');\n\n// Get the website URL from input\nconst websiteUrl = $input.first().json.websiteUrl;\n\nif (!websiteUrl) {\n  return [{\n    json: {\n      error: 'No website URL provided',\n      status: 'failed'\n    }\n  }];\n}\n\n// Parse the URL\nconst parsedUrl = new URL(websiteUrl);\nconst hostname = parsedUrl.hostname;\nconst port = parsedUrl.port || 443;\n\n// Function to check SSL certificate\nfunction checkSSLCertificate(hostname, port) {\n  return new Promise((resolve, reject) => {\n    const options = {\n      hostname: hostname,\n      port: port,\n      method: 'GET',\n      rejectUnauthorized: false,\n      agent: false\n    };\n\n    const req = https.request(options, (res) => {\n      const cert = res.socket.getPeerCertificate();\n      \n      if (!cert || Object.keys(cert).length === 0) {\n        resolve({\n          valid: false,\n          error: 'No certificate found'\n        });\n        return;\n      }\n\n      const now = new Date();\n      const validFrom = new Date(cert.valid_from);\n      const validTo = new Date(cert.valid_to);\n      const daysUntilExpiry = Math.floor((validTo - now) / (1000 * 60 * 60 * 24));\n      \n      resolve({\n        valid: cert.valid_to && now < validTo,\n        subject: cert.subject,\n        issuer: cert.issuer,\n        validFrom: cert.valid_from,\n        validTo: cert.valid_to,\n        daysUntilExpiry: daysUntilExpiry,\n        serialNumber: cert.serialNumber,\n        fingerprint: cert.fingerprint,\n        expired: now > validTo,\n        notYetValid: now < validFrom,\n        expiringWithin30Days: daysUntilExpiry <= 30 && daysUntilExpiry > 0\n      });\n    });\n\n    req.on('error', (error) => {\n      resolve({\n        valid: false,\n        error: error.message\n      });\n    });\n\n    req.end();\n  });\n}\n\n// Check for mixed content (HTTP resources on HTTPS page)\nfunction checkMixedContent(websiteUrl) {\n  // This is a simplified check - in production, you'd want to fetch and parse the page\n  return {\n    hasMixedContent: false,\n    mixedContentWarning: 'Full mixed content check requires page parsing'\n  };\n}\n\n// Perform SSL check\nconst sslResult = await checkSSLCertificate(hostname, port);\nconst mixedContentResult = checkMixedContent(websiteUrl);\n\n// Determine security status\nlet securityStatus = 'secure';\nlet issues = [];\n\nif (!sslResult.valid) {\n  securityStatus = 'critical';\n  issues.push('Invalid SSL certificate');\n}\n\nif (sslResult.expired) {\n  securityStatus = 'critical';\n  issues.push('SSL certificate has expired');\n}\n\nif (sslResult.notYetValid) {\n  securityStatus = 'warning';\n  issues.push('SSL certificate is not yet valid');\n}\n\nif (sslResult.expiringWithin30Days) {\n  securityStatus = securityStatus === 'secure' ? 'warning' : securityStatus;\n  issues.push(`SSL certificate expires in ${sslResult.daysUntilExpiry} days`);\n}\n\nif (sslResult.error) {\n  securityStatus = 'critical';\n  issues.push(sslResult.error);\n}\n\n// Return comprehensive SSL check results\nreturn [{\n  json: {\n    websiteUrl: websiteUrl,\n    hostname: hostname,\n    sslCertificate: sslResult,\n    mixedContent: mixedContentResult,\n    securityStatus: securityStatus,\n    issues: issues,\n    timestamp: new Date().toISOString(),\n    checkType: 'ssl_certificate'\n  }\n}];"
+      },
+      "id": "a62e4f77-bb93-48d1-942f-ba5561d8e985",
+      "name": "SSL Certificate Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2384,
+        2048
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 5,
+        "options": {}
+      },
+      "id": "3bdee144-ecba-4fbe-92d1-82410985de6c",
+      "name": "Merge Security Checks",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2608,
+        1616
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate Security Score and Compile Report\nconst items = $input.all();\n\n// Initialize score components\nlet scores = {\n  virusTotal: 100,\n  pageSpeed: 100,\n  securityHeaders: 100,\n  sslCertificate: 100,\n  ipLocation: 100\n};\n\nlet findings = {\n  virusTotal: {},\n  pageSpeed: {},\n  securityHeaders: {},\n  sslCertificate: {},\n  ipLocation: {}\n};\n\nlet criticalIssues = [];\nlet highIssues = [];\nlet mediumIssues = [];\nlet lowIssues = [];\n\n// Process each security check result\nfor (const item of items) {\n  const data = item.json;\n  \n  // VirusTotal Malware Scan\n  if (data.virusTotal) {\n    findings.virusTotal = data.virusTotal;\n    const positives = data.virusTotal.positives || 0;\n    if (positives > 0) {\n      scores.virusTotal = Math.max(0, 100 - (positives * 20));\n      criticalIssues.push(`Malware detected by ${positives} security vendors`);\n    }\n  }\n  \n  // PageSpeed Performance\n  if (data.pageSpeed) {\n    findings.pageSpeed = data.pageSpeed;\n    const performanceScore = data.pageSpeed.lighthouseResult?.categories?.performance?.score || 0;\n    scores.pageSpeed = performanceScore * 100;\n    if (performanceScore < 0.5) {\n      mediumIssues.push(`Poor performance score: ${(performanceScore * 100).toFixed(0)}%`);\n    }\n  }\n  \n  // Security Headers\n  if (data.securityHeaders) {\n    findings.securityHeaders = data.securityHeaders;\n    const headers = data.securityHeaders.headers || {};\n    let headerScore = 100;\n    \n    if (!headers['strict-transport-security']) {\n      headerScore -= 20;\n      highIssues.push('Missing HSTS header');\n    }\n    if (!headers['content-security-policy']) {\n      headerScore -= 20;\n      highIssues.push('Missing Content Security Policy');\n    }\n    if (!headers['x-frame-options']) {\n      headerScore -= 15;\n      mediumIssues.push('Missing X-Frame-Options header');\n    }\n    if (!headers['x-content-type-options']) {\n      headerScore -= 15;\n      mediumIssues.push('Missing X-Content-Type-Options header');\n    }\n    if (!headers['x-xss-protection']) {\n      headerScore -= 10;\n      lowIssues.push('Missing X-XSS-Protection header');\n    }\n    \n    scores.securityHeaders = Math.max(0, headerScore);\n  }\n  \n  // SSL Certificate\n  if (data.sslCertificate) {\n    findings.sslCertificate = data.sslCertificate;\n    const ssl = data.sslCertificate;\n    let sslScore = 100;\n    \n    if (!ssl.valid) {\n      sslScore = 0;\n      criticalIssues.push('Invalid SSL certificate');\n    } else {\n      if (ssl.daysUntilExpiry < 7) {\n        sslScore -= 50;\n        criticalIssues.push(`SSL certificate expires in ${ssl.daysUntilExpiry} days`);\n      } else if (ssl.daysUntilExpiry < 30) {\n        sslScore -= 30;\n        highIssues.push(`SSL certificate expires in ${ssl.daysUntilExpiry} days`);\n      }\n      \n      if (ssl.protocol && ssl.protocol < 'TLSv1.2') {\n        sslScore -= 30;\n        highIssues.push('Outdated TLS protocol version');\n      }\n    }\n    \n    scores.sslCertificate = Math.max(0, sslScore);\n  }\n  \n  // IP Location Check\n  if (data.ipLocation) {\n    findings.ipLocation = data.ipLocation;\n    const location = data.ipLocation;\n    \n    // Check for suspicious locations or proxy/VPN\n    if (location.proxy === true) {\n      scores.ipLocation -= 20;\n      mediumIssues.push('Server using proxy/VPN detected');\n    }\n    \n    if (location.hosting === true) {\n      lowIssues.push('Server hosted on known hosting provider');\n    }\n  }\n}\n\n// Calculate overall security score (weighted average)\nconst overallScore = Math.round(\n  (scores.virusTotal * 0.35) +\n  (scores.securityHeaders * 0.25) +\n  (scores.sslCertificate * 0.25) +\n  (scores.pageSpeed * 0.10) +\n  (scores.ipLocation * 0.05)\n);\n\n// Determine alert level\nlet alertLevel = 'normal';\nif (criticalIssues.length > 0 || overallScore < 50) {\n  alertLevel = 'critical';\n} else if (highIssues.length > 0 || overallScore < 70) {\n  alertLevel = 'high';\n}\n\n// Compile comprehensive report\nconst report = {\n  timestamp: new Date().toISOString(),\n  overallScore: overallScore,\n  alertLevel: alertLevel,\n  scoreBreakdown: scores,\n  issues: {\n    critical: criticalIssues,\n    high: highIssues,\n    medium: mediumIssues,\n    low: lowIssues\n  },\n  totalIssues: criticalIssues.length + highIssues.length + mediumIssues.length + lowIssues.length,\n  findings: findings,\n  recommendation: overallScore >= 80 ? 'Security posture is good' : \n                 overallScore >= 60 ? 'Security improvements recommended' : \n                 'Immediate security action required'\n};\n\nreturn [{ json: report }];"
+      },
+      "id": "7e46e8e6-b8d1-448c-b222-52e4232129c6",
+      "name": "Calculate Security Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2832,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ $('Calculate Security Score').item.json.securityScore }}",
+              "rightValue": "70",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7db0305b-2920-4fc4-9c2c-42573b878397",
+      "name": "Check Alert Level",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3056,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ $('Calculate Security Score').item.json.securityScore }}",
+              "rightValue": "40",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b37dd5af-fc51-459c-9816-3e9ff4bf8cec",
+      "name": "Check Critical vs High",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3280,
+        1568
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Workflow Configuration').first().json.recipientEmail }}",
+        "subject": "=🚨 CRITICAL: Security Threat on {{ $json.websiteUrl }}",
+        "message": "=<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background-color: #dc3545; color: white; padding: 20px; text-align: center; border-radius: 5px 5px 0 0; }\n    .content { background-color: #f8f9fa; padding: 20px; border: 1px solid #dee2e6; }\n    .alert-box { background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 15px 0; }\n    .critical-box { background-color: #f8d7da; border-left: 4px solid #dc3545; padding: 15px; margin: 15px 0; }\n    .score { font-size: 48px; font-weight: bold; color: #dc3545; text-align: center; margin: 20px 0; }\n    .details { background-color: white; padding: 15px; margin: 10px 0; border-radius: 5px; }\n    .footer { text-align: center; padding: 20px; color: #6c757d; font-size: 12px; }\n    h2 { color: #dc3545; }\n    ul { list-style-type: none; padding-left: 0; }\n    li { padding: 5px 0; }\n    .status-critical { color: #dc3545; font-weight: bold; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🚨 CRITICAL SECURITY ALERT</h1>\n      <p>Immediate Action Required</p>\n    </div>\n    \n    <div class=\"content\">\n      <div class=\"critical-box\">\n        <h2>⚠️ Critical Threat Detected</h2>\n        <p><strong>Website:</strong> {{ $json.websiteUrl }}</p>\n        <p><strong>Scan Time:</strong> {{ $json.scanTimestamp }}</p>\n      </div>\n\n      <div class=\"score\">\n        Security Score: {{ $json.securityScore }}/100\n      </div>\n\n      <div class=\"details\">\n        <h3>🦠 Malware Detection Results</h3>\n        <ul>\n          <li><strong>Status:</strong> <span class=\"status-critical\">{{ $json.malwareStatus }}</span></li>\n          <li><strong>Malicious Detections:</strong> {{ $json.maliciousCount }}</li>\n          <li><strong>Suspicious Detections:</strong> {{ $json.suspiciousCount }}</li>\n          <li><strong>Total Scans:</strong> {{ $json.totalScans }}</li>\n        </ul>\n      </div>\n\n      <div class=\"details\">\n        <h3>🔒 SSL Certificate Status</h3>\n        <ul>\n          <li><strong>Valid:</strong> {{ $json.sslValid ? 'Yes' : 'No' }}</li>\n          <li><strong>Expiry Date:</strong> {{ $json.sslExpiryDate }}</li>\n          <li><strong>Days Until Expiry:</strong> {{ $json.sslDaysRemaining }}</li>\n          <li><strong>Issuer:</strong> {{ $json.sslIssuer }}</li>\n        </ul>\n      </div>\n\n      <div class=\"details\">\n        <h3>🌐 Website Availability</h3>\n        <ul>\n          <li><strong>Status:</strong> {{ $json.websiteStatus }}</li>\n          <li><strong>Response Time:</strong> {{ $json.responseTime }}ms</li>\n          <li><strong>HTTP Status Code:</strong> {{ $json.httpStatusCode }}</li>\n        </ul>\n      </div>\n\n      <div class=\"details\">\n        <h3>🛡️ Security Headers</h3>\n        <ul>\n          <li><strong>Score:</strong> {{ $json.securityHeadersScore }}</li>\n          <li><strong>Missing Headers:</strong> {{ $json.missingHeaders }}</li>\n          <li><strong>Grade:</strong> {{ $json.securityGrade }}</li>\n        </ul>\n      </div>\n\n      <div class=\"details\">\n        <h3>⚡ Performance Metrics</h3>\n        <ul>\n          <li><strong>Performance Score:</strong> {{ $json.performanceScore }}</li>\n          <li><strong>First Contentful Paint:</strong> {{ $json.firstContentfulPaint }}s</li>\n          <li><strong>Speed Index:</strong> {{ $json.speedIndex }}s</li>\n        </ul>\n      </div>\n\n      <div class=\"alert-box\">\n        <h3>📋 Recommended Actions</h3>\n        <ul>\n          <li>✓ Immediately investigate malware detections</li>\n          <li>✓ Review and update SSL certificate if expiring soon</li>\n          <li>✓ Check website availability and server logs</li>\n          <li>✓ Implement missing security headers</li>\n          <li>✓ Contact your hosting provider or security team</li>\n        </ul>\n      </div>\n    </div>\n    \n    <div class=\"footer\">\n      <p>This is an automated security alert from your Website Security Monitoring System</p>\n      <p>Scan ID: {{ $json.scanId }}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "77012db6-601e-4a49-9476-13769c9e83fd",
+      "name": "Send Critical Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3504,
+        1472
+      ],
+      "webhookId": "5a8ae9bd-cce8-4a4f-b048-3dd7a22ff35c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "S11X7eUxFKGaFbe9",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Workflow Configuration').first().json.recipientEmail }}",
+        "subject": "=⚠️ ACTION NEEDED: Security Issues on {{ $json.websiteUrl }}",
+        "message": "=<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background-color: #ff9800; color: white; padding: 20px; text-align: center; border-radius: 5px 5px 0 0; }\n    .content { background-color: #f9f9f9; padding: 20px; border: 1px solid #ddd; }\n    .alert-box { background-color: #fff3cd; border-left: 4px solid #ff9800; padding: 15px; margin: 15px 0; }\n    .score-box { background-color: #fff; padding: 15px; margin: 15px 0; border: 1px solid #ddd; border-radius: 5px; }\n    .score { font-size: 48px; font-weight: bold; color: #ff9800; text-align: center; }\n    .issues-list { background-color: #fff; padding: 15px; margin: 15px 0; border-radius: 5px; }\n    .issue-item { padding: 10px; margin: 5px 0; border-left: 3px solid #ff9800; background-color: #fff3cd; }\n    .footer { background-color: #333; color: white; padding: 15px; text-align: center; font-size: 12px; border-radius: 0 0 5px 5px; }\n    h2 { color: #ff9800; }\n    .metric { display: inline-block; margin: 10px 15px; }\n    .metric-label { font-weight: bold; color: #666; }\n    .metric-value { font-size: 18px; color: #ff9800; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>⚠️ HIGH PRIORITY SECURITY ALERT</h1>\n      <p>Action Required for {{ $json.websiteUrl }}</p>\n    </div>\n    \n    <div class=\"content\">\n      <div class=\"alert-box\">\n        <strong>⚠️ Alert Level:</strong> HIGH<br>\n        <strong>Scan Time:</strong> {{ $json.scanTimestamp }}<br>\n        <strong>Website:</strong> {{ $json.websiteUrl }}\n      </div>\n      \n      <div class=\"score-box\">\n        <h2>Security Score</h2>\n        <div class=\"score\">{{ $json.securityScore }}/100</div>\n        <p style=\"text-align: center; color: #666;\">{{ $json.scoreRating }}</p>\n      </div>\n      \n      <h2>🔍 Issues Detected</h2>\n      <div class=\"issues-list\">\n        <h3>Security Vulnerabilities:</h3>\n        {{ $json.vulnerabilities ? $json.vulnerabilities.map(v => `<div class=\"issue-item\"><strong>${v.severity}:</strong> ${v.description}</div>`).join('') : '<p>No critical vulnerabilities detected</p>' }}\n        \n        <h3>Performance Issues:</h3>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Performance Score:</span>\n          <span class=\"metric-value\">{{ $json.performanceScore }}/100</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Load Time:</span>\n          <span class=\"metric-value\">{{ $json.loadTime }}s</span>\n        </div>\n        \n        <h3>Security Headers:</h3>\n        {{ $json.missingHeaders ? $json.missingHeaders.map(h => `<div class=\"issue-item\">Missing: ${h}</div>`).join('') : '<p>All security headers present</p>' }}\n      </div>\n      \n      <h2>📊 Detailed Findings</h2>\n      <div class=\"issues-list\">\n        <p><strong>Malware Scan:</strong> {{ $json.malwareDetected ? '⚠️ Threats detected' : '✅ Clean' }}</p>\n        <p><strong>SSL Certificate:</strong> {{ $json.sslValid ? '✅ Valid' : '⚠️ Issues found' }} (Expires: {{ $json.sslExpiry }})</p>\n        <p><strong>IP Location:</strong> {{ $json.ipLocation }}</p>\n        <p><strong>Risk Level:</strong> {{ $json.riskLevel }}</p>\n      </div>\n      \n      <div class=\"alert-box\">\n        <strong>⚡ Recommended Actions:</strong>\n        <ul>\n          <li>Review and address security vulnerabilities immediately</li>\n          <li>Update missing security headers</li>\n          <li>Optimize website performance</li>\n          <li>Monitor SSL certificate expiration</li>\n          <li>Review detailed scan report in dashboard</li>\n        </ul>\n      </div>\n    </div>\n    \n    <div class=\"footer\">\n      <p>This is an automated security alert from your Website Security Monitoring System</p>\n      <p>Scan ID: {{ $json.scanId }} | Generated: {{ $json.scanTimestamp }}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "1ef35026-b60a-44ae-843a-4503688b3b78",
+      "name": "Send High Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3504,
+        1664
+      ],
+      "webhookId": "8956c15e-ed59-4672-9cf0-04689fb18cc7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "S11X7eUxFKGaFbe9",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Workflow Configuration').first().json.recipientEmail }}",
+        "subject": "=📊 Security Scan Complete: {{ $json.websiteUrl }} - Score: {{ $json.securityScore }}/100",
+        "message": "=<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }\n    .score { font-size: 48px; font-weight: bold; margin: 10px 0; }\n    .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }\n    .section { background: white; padding: 20px; margin: 20px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }\n    .section-title { color: #667eea; font-size: 18px; font-weight: bold; margin-bottom: 15px; border-bottom: 2px solid #667eea; padding-bottom: 10px; }\n    .metric { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }\n    .metric:last-child { border-bottom: none; }\n    .metric-label { font-weight: 600; color: #555; }\n    .metric-value { color: #333; }\n    .status-good { color: #10b981; font-weight: bold; }\n    .status-warning { color: #f59e0b; font-weight: bold; }\n    .status-critical { color: #ef4444; font-weight: bold; }\n    .recommendations { background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin: 15px 0; }\n    .footer { text-align: center; color: #666; font-size: 12px; margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🛡️ Security Scan Report</h1>\n      <div class=\"score\">{{ $json.securityScore }}/100</div>\n      <p>{{ $json.websiteUrl }}</p>\n      <p style=\"font-size: 14px; opacity: 0.9;\">Scan completed at {{ $now.format('MMMM DD, YYYY - HH:mm:ss') }}</p>\n    </div>\n    \n    <div class=\"content\">\n      <div class=\"section\">\n        <div class=\"section-title\">🔍 Malware Scan Results</div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Status:</span>\n          <span class=\"metric-value {{ $json.malwareScan.detected > 0 ? 'status-critical' : 'status-good' }}\">\n            {{ $json.malwareScan.detected > 0 ? '⚠️ Threats Detected' : '✅ Clean' }}\n          </span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Engines Scanned:</span>\n          <span class=\"metric-value\">{{ $json.malwareScan.totalEngines }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Detections:</span>\n          <span class=\"metric-value\">{{ $json.malwareScan.detected }}</span>\n        </div>\n      </div>\n\n      <div class=\"section\">\n        <div class=\"section-title\">⚡ Performance Metrics</div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Performance Score:</span>\n          <span class=\"metric-value\">{{ $json.performance.score }}/100</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">First Contentful Paint:</span>\n          <span class=\"metric-value\">{{ $json.performance.fcp }}s</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Speed Index:</span>\n          <span class=\"metric-value\">{{ $json.performance.speedIndex }}s</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Time to Interactive:</span>\n          <span class=\"metric-value\">{{ $json.performance.tti }}s</span>\n        </div>\n      </div>\n\n      <div class=\"section\">\n        <div class=\"section-title\">🔐 Security Headers</div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Content Security Policy:</span>\n          <span class=\"metric-value {{ $json.securityHeaders.csp ? 'status-good' : 'status-warning' }}\">\n            {{ $json.securityHeaders.csp ? '✅ Enabled' : '⚠️ Missing' }}\n          </span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Strict-Transport-Security:</span>\n          <span class=\"metric-value {{ $json.securityHeaders.hsts ? 'status-good' : 'status-warning' }}\">\n            {{ $json.securityHeaders.hsts ? '✅ Enabled' : '⚠️ Missing' }}\n          </span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">X-Frame-Options:</span>\n          <span class=\"metric-value {{ $json.securityHeaders.xFrameOptions ? 'status-good' : 'status-warning' }}\">\n            {{ $json.securityHeaders.xFrameOptions ? '✅ Enabled' : '⚠️ Missing' }}\n          </span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">X-Content-Type-Options:</span>\n          <span class=\"metric-value {{ $json.securityHeaders.xContentType ? 'status-good' : 'status-warning' }}\">\n            {{ $json.securityHeaders.xContentType ? '✅ Enabled' : '⚠️ Missing' }}\n          </span>\n        </div>\n      </div>\n\n      <div class=\"section\">\n        <div class=\"section-title\">🔒 SSL Certificate</div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Status:</span>\n          <span class=\"metric-value {{ $json.ssl.valid ? 'status-good' : 'status-critical' }}\">\n            {{ $json.ssl.valid ? '✅ Valid' : '❌ Invalid' }}\n          </span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Issuer:</span>\n          <span class=\"metric-value\">{{ $json.ssl.issuer }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Expires:</span>\n          <span class=\"metric-value\">{{ $json.ssl.expiryDate }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Days Until Expiry:</span>\n          <span class=\"metric-value {{ $json.ssl.daysUntilExpiry < 30 ? 'status-warning' : 'status-good' }}\">\n            {{ $json.ssl.daysUntilExpiry }} days\n          </span>\n        </div>\n      </div>\n\n      <div class=\"section\">\n        <div class=\"section-title\">🌍 Server Location</div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">IP Address:</span>\n          <span class=\"metric-value\">{{ $json.location.ip }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">Country:</span>\n          <span class=\"metric-value\">{{ $json.location.country }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">City:</span>\n          <span class=\"metric-value\">{{ $json.location.city }}</span>\n        </div>\n        <div class=\"metric\">\n          <span class=\"metric-label\">ISP:</span>\n          <span class=\"metric-value\">{{ $json.location.isp }}</span>\n        </div>\n      </div>\n\n      <div class=\"recommendations\">\n        <h3 style=\"margin-top: 0; color: #92400e;\">💡 Recommendations</h3>\n        <ul style=\"margin: 10px 0; padding-left: 20px;\">\n          {{ $json.recommendations.length > 0 ? $json.recommendations.map(r => '<li>' + r + '</li>').join('') : '<li>No critical recommendations at this time. Continue monitoring regularly.</li>' }}\n        </ul>\n      </div>\n\n      <div class=\"footer\">\n        <p>This is an automated security scan report generated by n8n Security Monitoring System</p>\n        <p>Next scheduled scan: {{ $now.plus({ minutes: 5 }).format('MMMM DD, YYYY - HH:mm:ss') }}</p>\n      </div>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d1abfe6d-c2e5-4c0b-bf1d-a40e0d2145c0",
+      "name": "Send Normal Scan Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3504,
+        1856
+      ],
+      "webhookId": "de7802fd-bb75-4c25-abf2-1d8fcda81745",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "S11X7eUxFKGaFbe9",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Workflow Configuration').first().json.dashboardUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"websiteUrl\": {{ $('Input Validation').first().json.websiteUrl }},\n  \"securityScore\": {{ $('Calculate Security Score').first().json.securityScore }},\n  \"timestamp\": {{ $now.toISO() }},\n  \"virusTotalResults\": {{ $('VirusTotal Malware Scan').first().json }},\n  \"pageSpeedResults\": {{ $('PageSpeed Performance Audit').first().json }},\n  \"ipLocationResults\": {{ $('IP-API Location Check').first().json }},\n  \"securityHeadersResults\": {{ $('Security Headers Scan').first().json }},\n  \"sslCertificateResults\": {{ $('SSL Certificate Check').first().json }}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9d235dee-bbc6-453a-8ee4-dd0b38d23b4d",
+      "name": "Update Dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3728,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Workflow Configuration').first().json.apiCallbackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"timestamp\": new Date().toISOString(),\n  \"url\": $('Input Validation').first().json.url,\n  \"scanType\": $('Input Validation').first().json.scanType || 'scheduled',\n  \"securityScore\": $('Calculate Security Score').first().json.securityScore,\n  \"alertLevel\": $('Calculate Security Score').first().json.alertLevel,\n  \"virusTotal\": $('VirusTotal Malware Scan').first().json,\n  \"pageSpeed\": $('PageSpeed Performance Audit').first().json,\n  \"ipLocation\": $('IP-API Location Check').first().json,\n  \"securityHeaders\": $('Security Headers Scan').first().json,\n  \"sslCertificate\": $('SSL Certificate Check').first().json,\n  \"recommendations\": $('Calculate Security Score').first().json.recommendations || []\n} }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "8aa94bce-a154-4cb5-a830-0886aed9c7a4",
+      "name": "API Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3952,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Workflow Configuration').first().json.webhookUpdateUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"executionId\": \"{{ $execution.id }}\",\n  \"status\": \"success\",\n  \"timestamp\": \"{{ $now.toISO() }}\",\n  \"results\": {\n    \"securityScore\": {{ $('Calculate Security Score').first().json.securityScore }},\n    \"alertLevel\": \"{{ $('Calculate Security Score').first().json.alertLevel }}\",\n    \"virusTotal\": {{ $('VirusTotal Malware Scan').first().json }},\n    \"pageSpeed\": {{ $('PageSpeed Performance Audit').first().json }},\n    \"ipLocation\": {{ $('IP-API Location Check').first().json }},\n    \"securityHeaders\": {{ $('Security Headers Scan').first().json }},\n    \"sslCertificate\": {{ $('SSL Certificate Check').first().json }}\n  }\n}",
+        "options": {}
+      },
+      "id": "8ad703c0-311d-40c7-8437-29c11f40d74e",
+      "name": "Webhook Update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4176,
+        1664
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Scan Webhook": {
+      "main": [
+        [
+          {
+            "node": "Merge Triggers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scheduled Scan Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Workflow Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Configuration": {
+      "main": [
+        [
+          {
+            "node": "Merge Triggers",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Triggers": {
+      "main": [
+        [
+          {
+            "node": "Input Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Validation": {
+      "main": [
+        [
+          {
+            "node": "VirusTotal Malware Scan",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "PageSpeed Performance Audit",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IP-API Location Check",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Security Headers Scan",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SSL Certificate Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VirusTotal Malware Scan": {
+      "main": [
+        [
+          {
+            "node": "Merge Security Checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PageSpeed Performance Audit": {
+      "main": [
+        [
+          {
+            "node": "Merge Security Checks",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "IP-API Location Check": {
+      "main": [
+        [
+          {
+            "node": "Merge Security Checks",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Security Headers Scan": {
+      "main": [
+        [
+          {
+            "node": "Merge Security Checks",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "SSL Certificate Check": {
+      "main": [
+        [
+          {
+            "node": "Merge Security Checks",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Merge Security Checks": {
+      "main": [
+        [
+          {
+            "node": "Calculate Security Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Security Score": {
+      "main": [
+        [
+          {
+            "node": "Check Alert Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Alert Level": {
+      "main": [
+        [
+          {
+            "node": "Check Critical vs High",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Normal Scan Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Critical vs High": {
+      "main": [
+        [
+          {
+            "node": "Send Critical Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send High Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Critical Alert Email": {
+      "main": [
+        [
+          {
+            "node": "Update Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send High Alert Email": {
+      "main": [
+        [
+          {
+            "node": "Update Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Normal Scan Report": {
+      "main": [
+        [
+          {
+            "node": "Update Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Dashboard": {
+      "main": [
+        [
+          {
+            "node": "API Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Callback": {
+      "main": [
+        [
+          {
+            "node": "Webhook Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "versionId": "1fab06a5-8b0d-47b4-9655-c920cae6318b",
+  "meta": {
+    "instanceId": "e164248d1d0bcb3919f5a9883b4bbaacda9740e2cbd807d458c34086a799fe0f"
+  },
+  "id": "DzOD9gNUGwxVYQoT",
+  "tags": []
+}
